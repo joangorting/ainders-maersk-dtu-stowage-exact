@@ -1,0 +1,384 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage[numbers,sort&compress]{natbib}
+\emergencystretch=1.5em
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!55!black,
+  citecolor=teal!60!black,
+  urlcolor=blue!55!black,
+  pdftitle={Tight Exact Dual Bounds and Solver-Free Rational Certificates for Container-Ship Master Stowage Planning},
+  pdfauthor={Anders Houlberg}
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{remark}{Remark}
+
+\input{tables/macros.tex}
+
+\title{\textbf{Tight Exact Dual Bounds and Solver-Free Rational Certificates for Container-Ship Master Stowage Planning}}
+
+\author{
+  Anders Houlberg\\
+  \small Ainders Math Lab, Copenhagen, Denmark\\
+  \small ORCID: \href{https://orcid.org/0009-0001-5943-3957}{0009-0001-5943-3957} $\cdot$ Zenodo DOI: \href{https://doi.org/10.5281/zenodo.25576786}{\texttt{10.5281/zenodo.25576786}}
+}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Container-ship master stowage planning couples multi-port container demand, block-level TEU, FEU, reefer, and weight limits, hydrostatic stability (LCG, VCG, TCG), longitudinal shear forces, quay-crane makespan, and discrete hatch-cover overstowage. We study exact polyhedral dual bounds and solver-free rational certification across all 162 instances of the public DTU Maritime Lab Master Planning benchmark (DOI \texttt{10.11583/DTU.22293412}) under \emph{both} reconstructed remaining-on-board (ROB) overstowage conventions based on the formulation of van Twiller et al.\ (\emph{EJOR}, 2024, Section~4.2.1; \texttt{arXiv:2307.07573} Appendix~C.1): (a) the literal ROB overstowage convention ($o=1$), which omits port-1 ROB hatch overstowage; and (b) the physically faithful port-1 ROB convention ($o=0 < 1 < d$), where opening a hatch beneath pre-existing on-deck ROB cargo at port~1 forces restowage. We prove four exact structural theorems---lossless 28-to-20 container-type aggregation, sparse auxiliary hydrostatic and shear recurrences, exact ROB-lifted McCormick overstowage convex-hull cuts, and split-direction multi-resource capacity-weighted hatch activation inequalities---paired with a standalone, zero-dependency exact rational verifier (\texttt{fractions.Fraction}, \texttt{python3 -O}) implementing Neumaier--Shcherbina safe dual bounding and Phase-I Farkas infeasibility rays directly in the original 28-type space against an embedded read-only 162-file SHA-256 provenance manifest. Under the literal ROB overstowage convention ($o=1$), root LP bounds are already tight on most instances (mean ROB LP gain +\LitMeanGainRob, mean gap to floating-point incumbent \LitMeanGapAll, \LitNUnderOne/162 under 1\%, with two 10-port threshold-rounding outliers at 40.74\% and 36.41\%), and our contribution is complete 162/162 solver-free exact rational dual certification (maximum rounding loss \LitMaxNsLoss). Under physically faithful port-1 ROB overstowage ($o=0$) at chosen weights $(C^T, C^O)=(1,100)$, the standard big-$M$ LP collapses (\MeanStdGapRob\ mean gap across 108 ROB instances), whereas our reformulation lifts the certified root lower bound by a mean of \textbf{+\MeanGainRob} (range +\MinGainRob\ to +\MaxGainRob), reducing the mean gap to a floating-point incumbent from \MeanStdGapRob\ to \textbf{\MeanTightGapRob} (\MeanTightGapAll\ across all 162 instances). In a matched-budget 120\,s HiGHS MIP comparison across 27 stratified instances (all configurations sharing Theorems~1--2), comparing default LP solving (\texttt{Std+Def}), interior-point LP solving (\texttt{Std+IPM}), and tightened interior-point MIP (\texttt{Tight+IPM}), adding Theorems~3--4 strictly beats \texttt{Std+IPM} on \FairTightLBWinsRob/18 ROB lower bounds (and \texttt{Std+Def} on \FairTightLBWinsDefRob/18) and cuts the mean MIP gap on shared ROB incumbents from \FairStdGapBoth\ to \FairTightGapBoth. Across \BBAllCount\ multi-port ROB instances (18 five-port plus 4 seven/ten-port), exact IPM branch-and-bound ($\le 25$ leaves) reduces the mean gap from \BBAllRootGapExpOne\ (Experiment~1 root incumbents)---or \BBAllRootGap\ relative to the improved tree incumbents---to \BBAllTreeGap\ (\BBFiveUnderOne/18 five-port instances under $1\%$). All 324 root dual certificates (162 per convention), all \BBAllCount\ binary proof trees (\BBTotLeaves\ leaves, \BBTotInfeas\ Farkas rays), and 4 exact original-space integer-$x$ stowage plans (certified integer gaps \IntMinGap--\IntMaxGap) verify with zero errors against both SHA-256 manifests and published summary JSONs, while the verifier rejects 50/50 adversarial tamper attacks plus 32/32 physical-guard and summary-verification regression units.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Liner container shipping requires vessel master stowage plans (MPP) that assign thousands of containers of diverse lengths, weights, and refrigeration requirements to ship blocks across a multi-port voyage \citep{pacino2011fast,chao2021stowage,vantwiller2024literature}. A valid plan must satisfy multi-port demands, per-block TEU, FEU, reefer, and weight limits, port-wise hydrostatic centers of gravity (LCG, VCG, TCG), hull longitudinal shear-force limits, adjacent-bay quay-crane makespan, and hatch-cover overstowage (removing on-deck containers to access below-deck blocks).
+
+\citet{vantwiller2024literature} introduced the public 162-instance DTU Maritime Lab Master Planning benchmark (DOI \texttt{10.11583/DTU.22293412}, GPL-3.0+), covering Small (7,476 TEU), Medium (11,394 TEU), and Large (17,385 TEU) vessels across $\{5,7,10\}$ ports, $\{0\%,15\%,30\%\}$ ROB cargo, $\{60\%,70\%,80\%\}$ utilization, and 2 seeds. Using a MIP solver (3,600\,s limit) on the assignment-based big-$M$ model of \citet{pacino2011fast} (\emph{EJOR} Section~4.2.1, Eqs.~(6)--(21), corresponding to Appendix~C.1, Eqs.~(C.1)--(C.16) in the accompanying \texttt{arXiv:2307.07573} preprint), \citet{vantwiller2024literature} report two distinct regimes:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item \textbf{Relaxed continuous-$x$ assignment MIP (\citealp[Table~9]{vantwiller2024literature}; preprint Table~8):} Keeping hatch indicators $\delta_{p,l}\in\{0,1\}$ binary while relaxing container counts $x_{t,\tau,l}\ge 0$, the MIP solver closed all \textbf{162/162} instances (18/18 in every vessel--port class) to 0\% solver-reported gap in mean times of 12.04--1,301.05\,s.
+  \item \textbf{Full integer-$x$ assignment MIP (\citealp[Table~10]{vantwiller2024literature}; preprint Table~9):} Enforcing $x_{t,\tau,l}\in\mathbb{Z}_{\ge 0}$, the MIP solver closed only 40/162 instances to optimality within 3,600\,s and failed to find a feasible solution on 84/162 (including 0/18 on Small--10 and Large--7).
+\end{itemize}
+Recent 2024--2026 stowage research spans integer programming refinements for master planning \citep{vantwiller2024ip}, deep reinforcement learning with feasibility projection (\emph{AI2STOW}, \citealp{vantwiller2026ai2stow}), representative slot-level stowage with lashing forces (\emph{STOW} / \texttt{RCSPPSuite}, \citealp{sivertsen2025rcspp}), and DRL grid benchmarks \citep{huang2025drl}. However, neither the published Table~9 MIP results nor recent IP/learning studies provide \emph{solver-free exact rational dual certificates} verified directly in the original 28-type problem space, nor have prior studies dissected the polyhedral collapse that arises once port-1 ROB overstowage is modeled physically.
+
+\paragraph{Transparent Scope, Reconstructed ROB Conventions, and Survey Reconciliation.}
+We highlight three explicit scope disclosures. First, while \citet{sivertsen2025rcspp} introduce a slot-level representative container stowage problem with lashing forces (and distribute a companion \texttt{RCSPPSuite} archive via ITU's SPARC group), the present work specifically targets the multi-port block-level Master Planning benchmark (DOI \texttt{10.11583/DTU.22293412}), whose schema defines hydrostatics, longitudinal shear, block capacities, crane makespan, and hatch overstowage without lashing-rod parameters.
+
+Second, Section~4.2.1 of \citet{vantwiller2024literature} (preprint Appendix~C.1) writes ROB occupancy via Eq.~(8) (preprint Eq.~(C.3)), $x^{\tau}_{(1,p)l} = R^{\tau}_{p}$ (with block index $l$ supplied by the parameter table rather than the printed RHS), assigning pre-existing ROB containers an origin port $o=1$, while Eq.~(20) (preprint Eq.~(C.15)) sums overstowing legs strictly over $o < p < d$. Because reusing the newly loaded variable $x_{(1,d),\tau,l}$ for both demand and ROB would contradict the raw benchmark data on all 162 instances (and printed notation also omits minor indices such as the block subscript on ROB, overstowage variable indexing, and explicit cargo-type summations; see Section~\ref{sec:formulation}), both models studied here are explicit \emph{reconstructed formulations} separating newly loaded cargo $x_{t,\tau,l}$ from fixed ROB cargo $R^{\text{dis}}_{d,l,\tau}$. They differ solely in the port-1 ROB overstowage convention: under the \emph{literal ROB overstowage convention} (\texttt{literal\_c3}, $o=1$), ROB containers cannot overstow at port~1 (only at ports $p \ge 2$); under the \emph{physical port-1 ROB convention} (\texttt{port1\_ov}, virtual origin $o = 0 < 1 < d$), pre-existing on-deck ROB containers arrive prior to port~1, so opening a hatch beneath them at port~1 forces restowage. Because these two conventions define distinct optimization problems with markedly different LP relaxation behavior, we evaluate and certify \textbf{all 162 instances under both conventions} and report both prominently.
+
+Third, \citet{vantwiller2024literature} do not publish the exact objective weights $(C^T, C^O)$ or source code used to generate Tables~9--10 (preprint Tables~8--9). Moreover, while our archived zero-ROB Small--5 instances reproduce Table~7's (preprint Table~6's) stability-free Small--5 mean ($1,544.33$) to the second decimal, \emph{neither} ROB convention reproduces Table~9's (preprint Table~8's) numerical Small--5 means: Table~9 reports Small--5 mean objective $3,497.69$, makespan $1,575.56$, and hatch overstow $4.00$ (implying $(\text{Obj}-\text{MK})/\text{HO}\approx 481$ on Small--5 and ranging from $355$ to $673$ across the nine vessel--port classes under $C^T=1$, incompatible with any single constant weight pair), whereas our literal ROB ($o=1$) model achieves a Small--5 mean total objective of \LitSmallFiveMeanNS\ (lower on both makespan and overstow simultaneously) and our physical port-1 ROB ($o=0$) model yields a mean lower bound of $7,073.5$. This mismatch indicates undocumented implementation details in the survey's Table~9 model (such as additional constraints, port-dependent weighting, or different ROB indexing). Accordingly, we evaluate chosen weights $(C^T, C^O)=(1,100)$ across all 162 instances (both conventions) and $C^O=20$ sensitivity on a 27-instance slice, conducting all performance comparisons strictly apples-to-apples within the same explicitly verified formulation. Our 162-instance and 22-tree experiments target the continuous-$x$ binary-$\delta$ relaxation (the model class of Table~9), while Experiment~4 provides four exact 28-type integer-$x$ plans (the model class of Table~10).
+
+\paragraph{Contributions.}
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Dual-Convention Exact Benchmark and Diagnosis.} We quantify the exact polyhedral difference between the literal ROB overstowage convention ($o=1$) and physically faithful port-1 ROB overstowage ($o=0$) across all 162 instances, showing that big-$M$ relaxation collapse is driven primarily by port-1 ROB hatch openings, and isolating the effects of MIP LP-solver selection versus polyhedral tightening at a matched 120\,s budget.
+  \item \textbf{Four-Theorem Polyhedral Reformulation.} We prove lossless 28-to-20 container-type aggregation (Theorem~\ref{thm:merge}), sparse auxiliary hydrostatic/shear recurrences achieving \SparsityMin--\SparsityMax\ actual nonzero reduction (Theorem~\ref{thm:sparse}), exact ROB-lifted McCormick overstowage convex-hull cuts (Theorem~\ref{thm:roblift}), and split-direction multi-resource capacity-weighted activation cuts (Theorem~\ref{thm:multiact}), plus a saved 12-instance negative ablation on two global non-spatial port-1 cardinality covers (Remark~\ref{rem:neg}).
+  \item \textbf{Matched-Budget Controlled MIP Comparison.} Sharing Theorems~\ref{thm:merge}--\ref{thm:sparse} across all three configurations and running HiGHS MIP for 120\,s (1~thread, built-in root cuts enabled, verifying explicit feasible status), we isolate \texttt{Std+Def} (default LP solver) vs.\ \texttt{Std+IPM} vs.\ \texttt{Tight+IPM}; adding Theorems~\ref{thm:roblift}--\ref{thm:multiact} strictly improves the lower bound on \FairTightLBWinsRob/18 ROB instances over \texttt{Std+IPM} (\FairTightLBWinsDefRob/18 over \texttt{Std+Def}) and slashes the mean MIP gap on shared ROB incumbents from \FairStdGapBoth\ to \FairTightGapBoth.
+  \item \textbf{Hardened Solver-Free Rational Verifier and Security Suite.} We prove exact rational soundness for both continuous $x \ge 0$ and integer $x \in \mathbb{Z}_{\ge 0}$ using unfloored rational column bounds (Theorem~\ref{thm:ns}). Our zero-dependency verifier (\texttt{verify\_certificate.py}, \texttt{python3 -O}) embeds a read-only 162-file SHA-256 manifest, hashes and parses each instance from a single byte buffer, enforces CLI-pinned weights, ROB convention, integrality, batch and summary-row uniqueness, and exact rational summary cross-checking, verifies all 324 root duals, \BBAllCount\ B\&B proof trees (\BBTotLeaves\ leaves, \BBTotInfeas\ explicit Farkas rays), and 4 exact 28-type integer-$x$ plans with 0 errors, and rejects 50/50 adversarial attacks plus 32/32 physical-guard and summary-verification regression units.
+\end{enumerate}
+
+\section{Reconstructed Mathematical Formulation and Benchmark Specifications}
+\label{sec:formulation}
+
+We formulate the reconstructed Master Planning MIP based on \citet{pacino2011fast} and \citet[Section~4.2.1, Eqs.~(6)--(21); \texttt{arXiv:2307.07573} Appendix~C.1, Eqs.~(C.1)--(C.16)]{vantwiller2024literature}, parsed directly from raw DTU files (DOI \texttt{10.11583/DTU.22293412}) in original 28-container-type space.
+
+\paragraph{Sets and Exact Rational Data.}
+A voyage visits ports $p \in \mathcal{P} = \{1,\dots,P\}$ ($P \in \{5,7,10\}$), defining transport legs $\mathcal{T} = \{(o,d) \in \mathcal{P}^2 : o < d\}$. The vessel comprises bays $b \in \mathcal{B} = \{1,\dots,B\}$ ($B \in \{21,24\}$), blocks $l \in \mathcal{L} = \{1,\dots,L\}$ ($L \in \{108,126,172\}$) partitioned into bay subsets $\mathcal{L}_b$, and adjacent-bay crane bins $\mathcal{M} \subset \mathcal{B}^2$. Each over-deck block $l \in \mathcal{L}^O \subseteq \mathcal{L}$ with below-deck partner $u(l) > 0$ forms a hatch pair $(l, u(l))$; let $\widehat{\mathcal{L}}^O = \{l \in \mathcal{L}^O : u(l) > 0\}$. Container types $\tau \in \mathcal{K} = \{0,\dots,27\}$ have length $L_\tau \in \{20,40\}$ ($\text{teu}_\tau = L_\tau/20 \in \{1,2\}$, $\mathbf{1}_{40}(\tau) = \mathbf{1}[L_\tau=40]$), weight $w_\tau \in \mathbb{Q}_{>0}$ (metric tons), and class $k_\tau \in \{\text{DC},\text{HC},\text{RC},\text{HR}\}$ ($\mathbf{1}_R(\tau) = \mathbf{1}[k_\tau \in \{\text{RC},\text{HR}\}]$). Leg demand is $D_{t,\tau} \in \mathbb{Z}_{\ge 0}$. For each discharge port $d \in \{2,\dots,P\}$ and block $l$, $R^{\text{dis}}_{d,l,\tau} \in \mathbb{Z}_{\ge 0}$ denotes ROB cargo already onboard prior to port~1 and discharged at port~$d$, with $R^{\text{dis}}_{1,l,\tau} \equiv 0$ and onboard ROB departing port $p < P$ given by $R^{\text{on}}_{p,l,\tau} = \sum_{d=p+1}^P R^{\text{dis}}_{d,l,\tau}$. Block $l$ has capacities $C^{\text{TEU}}_l, C^{\text{FEU}}_l, C^R_l \in \mathbb{Z}_{\ge 0}$ and $C^W_l \in \mathbb{Q}_{\ge 0}$, and coordinates $(\text{lcg}_l, \text{vcg}_l, \text{tcg}_l) \in \mathbb{Q}^3$. Bay $b$ has lightship weight $W^K_b$, coordinates $(\text{lcg}^K_b,\text{vcg}^K_b,\text{tcg}^K_b)$, port-wise buoyancy $B_{p,b}$, and shear limits $[\underline{S}_b, \overline{S}_b]$. Port $p < P$ has displacement $\Delta_p$ and stability limits $[\underline{\text{LCG}}_p, \overline{\text{LCG}}_p]$, $\overline{\text{VCG}}_p$, $[\underline{\text{TCG}}_p, \overline{\text{TCG}}_p]$.
+
+\paragraph{Explicit Reconstruction Specifications Relative to the Printed Survey.}
+To ensure unambiguous reproducibility from raw DTU files, we document six exact reconstruction choices relative to the printed equations of \citet[Section~4.2.1; preprint Appendix~C.1]{vantwiller2024literature}:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+  \item \textbf{Separation of newly loaded cargo from fixed ROB, notation repairs, and ROB overstowage convention:} Printed Eq.~(8) (preprint Eq.~(C.3)) reuses the same symbol $x^{\tau}_{(1,d)l}$ as the demand constraint Eq.~(7) (C.2) and omits the block subscript $l$ on $R^{\tau}_p$ (supplied in the parameter table), which if taken literally would force $D_{(1,d),\tau} = \sum_l R^{\text{dis}}_{d,l,\tau}$---contradicted on all 162 raw files (e.g., \texttt{S\_5\_15\_80\_1} has demand 69 vs.\ ROB count 7 for leg $(1,2)$, type~0). Alongside repairing minor printed indexing omissions in the overstowage variable and cargo-type summations (and the omitted $\le$ symbol in preprint Eq.~(C.14), present in published EJOR Eq.~(19)), both reconstructed models separate newly loaded cargo $x_{t,\tau,l}$ from fixed ROB parameters $R^{\text{dis}}_{d,l,\tau}$, switching only the port-1 overstowage term: under the \emph{literal ROB overstowage convention} (\texttt{literal\_c3}, $o=1$), $R^{\text{ov}}_{1,l}=0$ and $R^{\text{ov}}_{p,l}=\sum_\tau R^{\text{on}}_{p,l,\tau}$ for $2 \le p < P$; under the \emph{physical port-1 ROB convention} (\texttt{port1\_ov}, $o=0$), $R^{\text{ov}}_{p,l}=\sum_\tau R^{\text{on}}_{p,l,\tau}$ for all $1 \le p < P$ ($0$ at $p=P$).
+  \item \textbf{Onboard transport set indexing:} The printed onboard transport set uses a strict origin inequality $o < p < d$; we use the physically required inclusive origin set $\mathcal{T}^{\text{on}}_p = \{(o,d) \in \mathcal{T} : o \le p < d\}$ so cargo loaded at port $p$ occupies vessel capacity and contributes to hydrostatics/shear upon departure from port $p$.
+  \item \textbf{Buoyancy in shear (Eqs.~17--18 / C.12--C.13):} Printed shear equations omit the bay buoyancy term $-B_{p,j}$; raw DTU files provide port-wise buoyancy \texttt{bay\_buoy}, which is required for physical shear feasibility and included in \eqref{eq:shear}.
+  \item \textbf{Active legs in makespan (Eq.~21 / C.16):} The printed makespan equation writes $\mathcal{T}^{\text{on}}_p$ despite the accompanying prose defining crane moves at port $p$; we use active loading/discharging legs $\mathcal{T}^{\text{act}}_p$ (verified to match Table~7's / preprint Table~6's 1,544.33 on Small--5 zero-ROB instances to the second decimal).
+  \item \textbf{Redundant $K^{20}_l$ and omitted bending-moment header:} Since $\text{teu}_\tau \ge 1$ and $x \ge 0$, \eqref{eq:teu} ($\sum \text{teu}_\tau x \le C^{\text{TEU}}_l$) strictly dominates the $\alpha=20$ slice of Eq.~(10) (C.5). Raw DTU files contain a bending-moment header row, which the survey model omits.
+  \item \textbf{Explicit big-$M$ constants in Eqs.~(19)--(20) / (C.14)--(C.15):} The printed survey leaves $M$ symbolic; for the baseline big-$M$ formulation we use valid constants $M^A_{p,l} = 2 C^{\text{TEU}}_{u(l)}$ (at most $C^{\text{TEU}}_{u(l)}$ containers discharged plus $C^{\text{TEU}}_{u(l)}$ loaded; single-direction ports $1$ and $P$ require at most $C^{\text{TEU}}_{u(l)}$) and $M^O_l = C^{\text{TEU}}_l$.
+\end{enumerate}
+
+\paragraph{Decision Variables and Canonical Model.}
+Let $x_{t,\tau,l} \ge 0$ (continuous in the Table~9 relaxation, or $x_{t,\tau,l}\in\mathbb{Z}_{\ge 0}$ in Experiment~4) count newly loaded containers of leg $t=(o,d)$ and type $\tau$ in block $l$, $\delta_{p,l}\in\{0,1\}$ indicate whether hatch $l\in\widehat{\mathcal{L}}^O$ opens at port $p$, $y^O_{p,l}\ge 0$ count hatch overstows, and $y^T_p\ge 0$ denote port-$p$ crane makespan. Let $\mathcal{T}^{\text{on}}_p = \{(o,d): o \le p < d\}$, $\mathcal{T}^{\text{act}}_p = \{(o,d): o=p \text{ or } d=p\}$, $\mathcal{T}^{\text{load}}_p = \{(o,d): o=p\}$, $\mathcal{T}^{\text{dis}}_p = \{(o,d): d=p\}$, and $\mathcal{T}^{\text{ov}}_p = \{(o,d): o < p < d\}$. The model minimizes
+\begin{equation}
+  \min \quad C^T \sum_{p=1}^P y^T_p + C^O \sum_{p=1}^P \sum_{l \in \widehat{\mathcal{L}}^O} y^O_{p,l}
+  \label{eq:obj}
+\end{equation}
+subject to demand (Eq.~7 / C.2) and block capacities (Eqs.~9--11 / C.4--C.6) for $p \in \{1,\dots,P-1\}$, $l \in \mathcal{L}$:
+\begin{align}
+  \sum_{l \in \mathcal{L}} x_{t,\tau,l} &= D_{t,\tau} && \forall t \in \mathcal{T},\; \tau \in \mathcal{K}, \label{eq:dem}\\
+  \sum_{t \in \mathcal{T}^{\text{on}}_p} \sum_{\tau \in \mathcal{K}} \text{teu}_\tau\, x_{t,\tau,l} &\le C^{\text{TEU}}_l - \sum_{\tau} \text{teu}_\tau R^{\text{on}}_{p,l,\tau}, \label{eq:teu}\\
+  \sum_{t \in \mathcal{T}^{\text{on}}_p} \sum_{\tau: L_\tau=40} x_{t,\tau,l} &\le C^{\text{FEU}}_l - \sum_{\tau: L_\tau=40} R^{\text{on}}_{p,l,\tau}, \label{eq:feu}\\
+  \sum_{t \in \mathcal{T}^{\text{on}}_p} \sum_{\tau: \mathbf{1}_R(\tau)=1} x_{t,\tau,l} &\le C^R_l - \sum_{\tau: \mathbf{1}_R(\tau)=1} R^{\text{on}}_{p,l,\tau}, \label{eq:reefer}\\
+  W_{p,l} \coloneqq \sum_{\tau} w_\tau R^{\text{on}}_{p,l,\tau} + \sum_{t \in \mathcal{T}^{\text{on}}_p} \sum_{\tau} w_\tau x_{t,\tau,l} &\le C^W_l, \label{eq:wt}
+\end{align}
+hydrostatic stability (Eqs.~12--16 / C.7--C.11) and cumulative shear (Eqs.~17--18 / C.12--C.13) for $p \in \{1,\dots,P-1\}$:
+\begin{align}
+  \underline{\text{LCG}}_p \Delta_p \le \sum_{b=1}^B W^K_b \text{lcg}^K_b + \sum_{l=1}^L \text{lcg}_l W_{p,l} &\le \overline{\text{LCG}}_p \Delta_p, \label{eq:lcg}\\
+  \sum_{b=1}^B W^K_b \text{vcg}^K_b + \sum_{l=1}^L \text{vcg}_l W_{p,l} &\le \overline{\text{VCG}}_p \Delta_p, \label{eq:vcg}\\
+  \underline{\text{TCG}}_p \Delta_p \le \sum_{b=1}^B W^K_b \text{tcg}^K_b + \sum_{l=1}^L \text{tcg}_l W_{p,l} &\le \overline{\text{TCG}}_p \Delta_p, \label{eq:tcg}\\
+  \underline{S}_b \le \sum_{j=1}^b \Bigl(W^K_j + \sum_{l \in \mathcal{L}_j} W_{p,l} - B_{p,j}\Bigr) &\le \overline{S}_b && \forall b \in \mathcal{B}, \label{eq:shear}
+\end{align}
+standard big-$M$ hatch activation and overstowage (Eqs.~19--20 / C.14--C.15) for $p \in \mathcal{P}$, $l \in \widehat{\mathcal{L}}^O$:
+\begin{align}
+  \sum_{\tau} R^{\text{dis}}_{p,u(l),\tau} + \sum_{t \in \mathcal{T}^{\text{act}}_p} \sum_{\tau} x_{t,\tau,u(l)} &\le M^A_{p,l}\, \delta_{p,l}, \label{eq:std_act}\\
+  R^{\text{ov}}_{p,l} + \sum_{t \in \mathcal{T}^{\text{ov}}_p} \sum_{\tau} x_{t,\tau,l} - M^O_l(1 - \delta_{p,l}) &\le y^O_{p,l}, \label{eq:std_ov}
+\end{align}
+and adjacent-bay crane makespan (Eq.~21 / C.16):
+\begin{equation}
+  A_{p,b_1} + A_{p,b_2} \le y^T_p \quad \forall (b_1,b_2)\in\mathcal{M},\quad
+  A_{p,b} \coloneqq \sum_{l \in \mathcal{L}_b}\!\Bigl(\sum_{\tau} R^{\text{dis}}_{p,l,\tau} + \sum_{t \in \mathcal{T}^{\text{act}}_p}\sum_{\tau} x_{t,\tau,l}\Bigr).
+  \label{eq:mk}
+\end{equation}
+On all 162 instances, we verified exact hydrostatic displacement balance: total lightship plus onboard cargo plus ROB equals $\Delta_p$ identically.
+
+\section{Polyhedral and Algorithmic Reformulation}
+\label{sec:theory}
+
+Under physically faithful port-1 ROB overstowage ($o=0$), standard big-$M$ constraints \eqref{eq:std_act}--\eqref{eq:std_ov} collapse in the LP relaxation. For example, if over-deck block $l$ carries $R^{\text{ov}}_{1,l} = 18$ ROB containers with $M^O_l = C^{\text{TEU}}_l = 120$, and below-deck block $u(l)$ loads 60 containers at port~1, setting $\delta_{1,l} = 60 / (2 \cdot 120) = 0.25$ satisfies \eqref{eq:std_act} while making the left-hand side of \eqref{eq:std_ov} equal to $18 - 120(0.75) = -72 < 0$, driving $y^O_{1,l} = 0$ even though opening hatch~$l$ forces at least 18 overstows. We eliminate this collapse and accelerate LP solves via four exact theorems.
+
+\begin{theorem}[Lossless 28-to-20 Container-Type Aggregation and Dual Lifting]
+\label{thm:merge}
+Define the equivalence relation $\tau_1 \sim \tau_2$ on $\mathcal{K}$ by $(L_{\tau_1}, w_{\tau_1}, \mathbf{1}_R(\tau_1)) = (L_{\tau_2}, w_{\tau_2}, \mathbf{1}_R(\tau_2))$, merging high-cube dry (\texttt{HC}) with standard dry (\texttt{DC}) and high-cube reefer (\texttt{HR}) with standard reefer (\texttt{RC}) at matching 40' weight classes, reducing $|\mathcal{K}|=28$ to $|\widetilde{\mathcal{K}}|=20$ classes $\widetilde{\tau}$ with demands $\widetilde{D}_{t,\widetilde{\tau}} = \sum_{\tau \in \widetilde{\tau}} D_{t,\tau}$. Then:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+  \item Every feasible solution $x$ of \eqref{eq:obj}--\eqref{eq:mk} aggregates via $\widetilde{x}_{t,\widetilde{\tau},l} = \sum_{\tau \in \widetilde{\tau}} x_{t,\tau,l}$ to a feasible merged solution with identical objective.
+  \item Conversely, every feasible merged solution $\widetilde{x}$ disaggregates proportionally (or greedily in integers when $\widetilde{x}\in\mathbb{Z}_{\ge 0}$) across $\tau \in \widetilde{\tau}$ to a feasible 28-type solution with identical objective.
+  \item Every dual vector $\widetilde{\pi}$ feasible for the standard (unbounded-column-free) merged LP dual lifts with identical LP dual objective to a feasible 28-type LP dual $\pi$ by copying $\pi^{\text{dem}}_{t,\tau} \coloneqq \widetilde{\pi}^{\text{dem}}_{t,\widetilde{\tau}}$ for all $\tau \in \widetilde{\tau}$ and keeping all non-demand multipliers identical.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Height (\texttt{HC} vs.\ \texttt{DC}, \texttt{HR} vs.\ \texttt{RC}) never enters \eqref{eq:obj}--\eqref{eq:mk}; all coefficients depend on $\tau$ solely through $(\text{teu}_\tau, \mathbf{1}_{40}(\tau), \mathbf{1}_R(\tau), w_\tau)$. Thus columns $x_{t,\tau_1,l}$ and $x_{t,\tau_2,l}$ are identical in every non-demand row when $\tau_1\sim\tau_2$, giving (1). For (2), setting $x_{t,\tau,l} = 0$ whenever $\widetilde{D}_{t,\widetilde{\tau}} = 0$ and $x_{t,\tau,l} = \widetilde{x}_{t,\widetilde{\tau},l}(D_{t,\tau}/\widetilde{D}_{t,\widetilde{\tau}})$ whenever $\widetilde{D}_{t,\widetilde{\tau}} > 0$ (or greedy sequential integer allocation when $\widetilde{x}\in\mathbb{Z}_{\ge 0}$) preserves all block sums $\sum_{\tau\in\widetilde{\tau}} x_{t,\tau,l} = \widetilde{x}_{t,\widetilde{\tau},l}$ and demands. For (3), duplicating $\pi^{\text{dem}}_{t,\tau} = \widetilde{\pi}^{\text{dem}}_{t,\widetilde{\tau}}$ yields identical column reduced costs $0 - (A^\top\pi)_{t,\tau,l} = 0 - (\widetilde{A}^\top\widetilde{\pi})_{t,\widetilde{\tau},l}$ and identical demand objective $\sum_{\tau\in\widetilde{\tau}} \pi^{\text{dem}}_{t,\tau} D_{t,\tau} = \widetilde{\pi}^{\text{dem}}_{t,\widetilde{\tau}}\widetilde{D}_{t,\widetilde{\tau}}$. (When applying finite-bound Neumaier--Shcherbina reduced-cost corrections in Theorem~\ref{thm:ns}, our extractor sums directly over the original 28-type upper bounds $u_{t,\tau,l}$ since $\sum_{\tau\in\widetilde{\tau}} u_{t,\tau,l} \ge \widetilde{u}_{t,\widetilde{\tau},l}$.)
+\end{proof}
+
+\begin{theorem}[Sparse Auxiliary Hydrostatic and Shear Recurrence]
+\label{thm:sparse}
+Introducing auxiliary variables $W_{p,l} \in [0, C^W_l]$, $S_{p,b} \in [\underline{S}_b, \overline{S}_b]$, and $A_{p,b} \ge 0$ via
+\begin{align}
+  W_{p,l} - \sum_{t\in\mathcal{T}^{\text{on}}_p}\sum_{\tau} w_\tau x_{t,\tau,l} &= \sum_{\tau} w_\tau R^{\text{on}}_{p,l,\tau} && \forall p < P,\; l \in \mathcal{L}, \label{eq:Wdef}\\
+  S_{p,b} - S_{p,b-1} - \sum_{l \in \mathcal{L}_b} W_{p,l} &= W^K_b - B_{p,b} && \forall p < P,\; b \in \mathcal{B}\;\;(S_{p,0}\equiv 0), \label{eq:Sdef}\\
+  A_{p,b} - \sum_{l \in \mathcal{L}_b}\sum_{t\in\mathcal{T}^{\text{act}}_p}\sum_{\tau} x_{t,\tau,l} &= \sum_{l\in\mathcal{L}_b}\sum_{\tau} R^{\text{dis}}_{p,l,\tau} && \forall p \in \mathcal{P},\; b \in \mathcal{B}, \label{eq:Adef}
+\end{align}
+is an exact projection-equivalent reformulation of \eqref{eq:wt}--\eqref{eq:shear} and \eqref{eq:mk} that eliminates the $O(B)$ triangular replication of cargo variables across cumulative shear rows and the $3\times$ replication across LCG/VCG/TCG rows.
+\end{theorem}
+\begin{proof}
+Summing \eqref{eq:Sdef} over $j=1,\dots,b$ telescopes $S_{p,b} = \sum_{j=1}^b (W^K_j + \sum_{l\in\mathcal{L}_j} W_{p,l} - B_{p,j})$, matching \eqref{eq:shear} identically; \eqref{eq:Wdef} and \eqref{eq:Adef} substitute directly into \eqref{eq:lcg}--\eqref{eq:tcg} and \eqref{eq:mk}. Without \eqref{eq:Wdef}--\eqref{eq:Sdef}, every $x_{t,\tau,l}$ onboard at port $p$ in bay $b$ appears once in \eqref{eq:wt}, three times in \eqref{eq:lcg}--\eqref{eq:tcg}, and $B - b + 1$ times in \eqref{eq:shear}; with \eqref{eq:Wdef}--\eqref{eq:Sdef}, it appears exactly once in \eqref{eq:Wdef} per onboard port and zero times in stability or shear rows. Across all 162 instances in original 28-type space (with \XColsOrigMin--\XColsOrigMax\ cargo columns, reduced by Theorem~\ref{thm:merge} to \XColsMergedMin--\XColsMergedMax), actual nonzero entries (excluding zero coordinate coefficients) over the weight, stability, shear, and makespan rows decrease by a measured factor of \textbf{\SparsityMin--\SparsityMax} (median \textbf{\SparsityMed}).
+\end{proof}
+
+\begin{theorem}[Exact ROB-Lifted Hatch-Overstowage Convex Hull]
+\label{thm:roblift}
+For each port $p \in \{1,\dots,P-1\}$ and hatch $l \in \widehat{\mathcal{L}}^O$, let $V_{p,l} \coloneqq \sum_{t\in\mathcal{T}^{\text{ov}}_p}\sum_\tau x_{t,\tau,l}$ denote newly loaded overstowing containers in $l$ at port $p$, and define the post-ROB capacity ceiling
+\[
+  U_V(p,l) \coloneqq \max\!\Bigl(0,\; C^{\text{TEU}}_l - \sum_{\tau\in\mathcal{K}} \text{teu}_\tau R^{\text{on}}_{p,l,\tau}\Bigr).
+\]
+Then the inequalities
+\begin{align}
+  R^{\text{ov}}_{p,l}\,\delta_{p,l} - y^O_{p,l} &\le 0, \label{eq:rob_ov}\\
+  V_{p,l} + \bigl(R^{\text{ov}}_{p,l} + U_V(p,l)\bigr)\,\delta_{p,l} - y^O_{p,l} &\le U_V(p,l), \label{eq:mc_ov}
+\end{align}
+are globally valid for every feasible solution of \eqref{eq:obj}--\eqref{eq:mk} with $\delta_{p,l} \in \{0,1\}$ (under either ROB convention). Together with $y^O_{p,l} \ge 0$, $0 \le V_{p,l} \le U_V(p,l)$, and $0 \le \delta_{p,l} \le 1$, inequalities \eqref{eq:rob_ov}--\eqref{eq:mc_ov} define the exact lower convex envelope of $\mathcal{S}_{p,l} = \{(V, \delta, y^O) \in [0,U_V]\times\{0,1\}\times\mathbb{R}_{\ge 0} : y^O \ge (R^{\text{ov}}_{p,l} + V)\delta\}$.
+\end{theorem}
+\begin{proof}
+Since $\text{teu}_\tau \ge 1$ and $\mathcal{T}^{\text{ov}}_p \subseteq \mathcal{T}^{\text{on}}_p$, \eqref{eq:teu} implies $0 \le V_{p,l} \le \sum_{t\in\mathcal{T}^{\text{on}}_p}\sum_\tau \text{teu}_\tau x_{t,\tau,l} \le U_V(p,l)$. At $\delta_{p,l}=0$, \eqref{eq:rob_ov} gives $-y^O_{p,l}\le 0$ and \eqref{eq:mc_ov} gives $V_{p,l}-y^O_{p,l}\le U_V(p,l)$, both valid. At $\delta_{p,l}=1$, \eqref{eq:rob_ov} gives $y^O_{p,l}\ge R^{\text{ov}}_{p,l}$ and \eqref{eq:mc_ov} gives $y^O_{p,l}\ge R^{\text{ov}}_{p,l}+V_{p,l}$, matching the exact overstowage definition. On $[0,U_V]\times[0,1]$, the McCormick lower envelope of $V\delta$ is $\max(0,\, V+U_V\delta-U_V)$; adding linear $R^{\text{ov}}_{p,l}\delta$ yields $\max(R^{\text{ov}}_{p,l}\delta,\, V+(R^{\text{ov}}_{p,l}+U_V)\delta-U_V)$, which is \eqref{eq:rob_ov}--\eqref{eq:mc_ov}.
+\end{proof}
+
+\begin{theorem}[Split-Direction Multi-Resource Capacity-Weighted Hatch Activation]
+\label{thm:multiact}
+For every port $p \in \mathcal{P}$ and hatch $l \in \widehat{\mathcal{L}}^O$ with below-deck block $u = u(l)$, the following eight linear inequalities are valid for all feasible solutions with $\delta_{p,l}\in\{0,1\}$:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Loading activation ($p < P$):} For each resource $r \in \{\text{TEU}, \text{FEU}, \text{Reefer}, \text{Weight}\}$ with per-container consumption $a^r_\tau$ and post-ROB residual capacity $C^{r,\text{rem}}_{p,u} \coloneqq \max\!\bigl(0,\, C^r_u - \sum_\tau a^r_\tau R^{\text{on}}_{p,u,\tau}\bigr)$,
+  \begin{equation}
+    \sum_{t \in \mathcal{T}^{\text{load}}_p}\sum_{\tau \in \mathcal{K}} a^r_\tau\, x_{t,\tau,u} \;\le\; C^{r,\text{rem}}_{p,u}\, \delta_{p,l}.
+    \label{eq:act_load}
+  \end{equation}
+  \item \textbf{Discharging activation ($p > 1$):} Letting $R^{\text{dis},r}_{p,u} \coloneqq \sum_\tau a^r_\tau R^{\text{dis}}_{p,u,\tau}$,
+  \begin{equation}
+    \sum_{t \in \mathcal{T}^{\text{dis}}_p}\sum_{\tau \in \mathcal{K}} a^r_\tau\, x_{t,\tau,u} - C^r_u\, \delta_{p,l} \;\le\; -R^{\text{dis},r}_{p,u}.
+    \label{eq:act_dis}
+  \end{equation}
+\end{itemize}
+Whenever $\sum_\tau R^{\text{dis}}_{p,u,\tau} > 0$, $\delta_{p,l} = 1$ is strictly forced.
+\end{theorem}
+\begin{proof}
+For \eqref{eq:act_load} ($p < P$), containers loaded at port $p$ ($\mathcal{T}^{\text{load}}_p \subseteq \mathcal{T}^{\text{on}}_p$) sail onboard departing port $p$ alongside $R^{\text{on}}_{p,u,\tau}$. At $\delta_{p,l}=1$, \eqref{eq:act_load} follows from \eqref{eq:teu}--\eqref{eq:wt} at port $p$; at $\delta_{p,l}=0$, \eqref{eq:std_act} forces $x_{t,\tau,u}=0$ for $t\in\mathcal{T}^{\text{load}}_p$. For \eqref{eq:act_dis} ($p > 1$), containers discharged at port $p$ ($\mathcal{T}^{\text{dis}}_p \subseteq \mathcal{T}^{\text{on}}_{p-1}$) plus $R^{\text{dis}}_{p,u,\tau}$ sailed onboard departing port $p-1$. At $\delta_{p,l}=1$, \eqref{eq:act_dis} follows from \eqref{eq:teu}--\eqref{eq:wt} at port $p-1$; at $\delta_{p,l}=0$, \eqref{eq:std_act} forces both $R^{\text{dis}}_{p,u,\tau}=0$ and $x_{t,\tau,u}=0$ for $t\in\mathcal{T}^{\text{dis}}_p$ (contradicting $x\ge 0$ whenever $R^{\text{dis},r}_{p,u}>0$).
+\end{proof}
+
+\paragraph{Synergy of Theorems~\ref{thm:roblift} and \ref{thm:multiact}.}
+Compared to \eqref{eq:std_act} with $M^A_{p,l} = 2 C^{\text{TEU}}_u$, splitting loading from discharging and subtracting ROB occupancy reduces the activation big-$M$ coefficient to $C^{\text{TEU,rem}}_{p,u}$, yielding measured tightening ratios $M^A_{p,l}/C^{\text{TEU,rem}}_{p,u}$ of median \FCRatMedMin--\FCRatMedMax\ and up to \FCRatMax\ across 12 stratified ROB instances (and an additional $2\times$ factor for 40' containers). Feeding this sharper $\delta_{p,l}$ into the linear ROB penalty $R^{\text{ov}}_{p,l}\delta_{p,l}$ of Theorem~\ref{thm:roblift} converts below-deck loading pressure directly into strong overstowage lower bounds.
+
+\begin{remark}[Saved Negative Ablation on Global Port-1 Cardinality Covers]
+\label{rem:neg}
+We evaluated two aggregate port-1 cardinality covers over total below-deck loading demand,
+$\sum_{l\in\widehat{\mathcal{L}}^O} C^{\text{TEU,rem}}_{1,u(l)}\delta_{1,l} \ge R^{\text{req}}_1$
+where $R^{\text{req}}_1 \coloneqq D^{\text{TEU}}_1 - C^{\text{TEU,rem}}_{\text{over},1}$: the largest-first capacity cardinality minimum and the uniform-capacity rounding bound $\lceil R^{\text{req}}_1 / U_{\max} \rceil$ ($U_{\max} \coloneqq \max_l C^{\text{TEU,rem}}_{1,u(l)}$), across \FCNInst\ stratified ROB instances (4 Small, 4 Medium, 4 Large; saved in \texttt{flow\_covers\_ablation.json}). Exactly \textbf{\FCNViol/\FCNInst} of these aggregate covers were violated once Theorems~\ref{thm:roblift}--\ref{thm:multiact} were active: the LP sum $\sum_l \delta^*_{1,l}$ exceeded the aggregate cardinality minimum by 22\%--68\% on every instance because spatial block capacities, over-deck residual limits, hydrostatics, and shear jointly force far more fractional hatch openings than global non-spatial counts (indeed, even omitting hydrostatic and shear rows on \texttt{L\_5\_15\_70\_1} leaves fractional openings above the aggregate cover). This negative finding is specific to these two unlifted global cardinality bounds and does not rule out general lifted MIR or localized flow-cover separation.
+\end{remark}
+
+\section{Pure-IPM Branch-and-Bound and Solver-Free Rational Certification}
+\label{sec:cert}
+
+\subsection{Pure-IPM Root Solves and Branch-and-Bound}
+On \texttt{10.11583/DTU.22293412}, tens of thousands of zero-cost cargo columns coupled to global hydrostatic and shear rows induce heavy dual degeneracy in simplex root-LP solves. Solving the sparse Theorem~\ref{thm:sparse} LP via pure interior point with crossover disabled (\texttt{solver=ipm}, \texttt{run\_crossover=off}, tolerance $10^{-9}$) converges reliably across all 162 instances (physical port-1 ROB: median \MedTTight\,s, maximum \MaxTTight\,s; literal ROB ($o=1$): maximum \LitMaxTTight\,s; floating-point threshold-rounded incumbents median \MedTUb\,s, maximum \MaxTUb\,s under concurrent multi-job host contention). To tighten dual bounds beyond the root LP while emitting complete proof trees, we run an IPM-driven best-first branch-and-bound over $\delta_{p,l}\in\{0,1\}$: each node solves the fixed-$\delta$ LP by pure IPM, extracts an exact rational 28-type dual vector (Section~\ref{sec:ns}), or---if infeasible---extracts an explicit exact rational Farkas ray via a Phase-I IPM slack LP (and emits the explicit 1-row ray $y_{\text{act\_dt},p,l}=-1$ on immediate ROB-discharge contradictions).
+
+\subsection{Exact Rational Certification in Original 28-Type Space}
+\label{sec:ns}
+
+Floating-point IPM duals lack a crossover basis and have small $O(10^{-9})$ feasibility residuals. Following \citet{neumaier2004safe}, we lift every IPM dual to an exact arbitrary-precision rational certificate verified directly in the \textbf{original 28-type formulation} with \emph{exact unfloored rational column upper bounds}:
+\begin{equation}
+  u_{t,\tau,l} \coloneqq \min\!\Bigl(D_{t,\tau},\; \frac{C^{\text{TEU}}_l}{\text{teu}_\tau},\; \frac{C^W_l}{w_\tau},\; [C^{\text{FEU}}_l \text{ if } L_\tau=40],\; [C^R_l \text{ if } \mathbf{1}_R(\tau)=1]\Bigr) \in \mathbb{Q}_{\ge 0}.
+  \label{eq:unfloored_ub}
+\end{equation}
+Using exact rational division in \eqref{eq:unfloored_ub} (rather than integer floor division) ensures $0 \le x_{t,\tau,l} \le u_{t,\tau,l}$ holds for \emph{both} continuous $x \in \mathbb{R}_{\ge 0}$ and integer $x \in \mathbb{Z}_{\ge 0}$ without cutting off any feasible continuous point.
+
+\begin{theorem}[Original-Space Rational Dual, Farkas, and B\&B Tree Soundness]
+\label{thm:ns}
+Let $(A, \ell, u, L, U, c)$ be the exact original 28-type LP matrix, row bounds, column bounds (using \eqref{eq:unfloored_ub} for $x_{t,\tau,l}$), and objective regenerated independently from an official raw DTU file under ROB convention $\mathcal{C} \in \{\texttt{port1\_ov}, \texttt{literal\_c3}\}$ and binary branch fixings $\mathcal{F}$.
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Safe Dual Bound:} If $y \in \mathbb{Q}^m$ satisfies $y_i > 0 \Rightarrow \ell_i > -\infty$ and $y_i < 0 \Rightarrow u_i < +\infty$, and $r \coloneqq c - A^\top y \in \mathbb{Q}^n$ satisfies $r_j > 0 \Rightarrow L_j > -\infty$ and $r_j < 0 \Rightarrow U_j < +\infty$, then
+  \[
+    \underline{z}(y) \coloneqq \sum_{y_i > 0} y_i \ell_i + \sum_{y_i < 0} y_i u_i + \sum_{r_j > 0} r_j L_j + \sum_{r_j < 0} r_j U_j \in \mathbb{Q}
+  \]
+  satisfies $\underline{z}(y) \le c^\top v$ for every feasible point $v$ (continuous $x\ge 0$ or integer $x\in\mathbb{Z}_{\ge 0}$) of the $\mathcal{F}$-restricted 28-type problem.
+  \item \textbf{Farkas Infeasibility Certificate:} Replacing $c$ by $0$ in (1), if $y\in\mathbb{Q}^m$ satisfies the same sign/bound conditions and $\underline{z}_0(y) > 0$, then the $\mathcal{F}$-restricted 28-type problem is infeasible.
+  \item \textbf{Binary B\&B Proof Tree:} In any finite rooted binary tree $\mathcal{T}$ whose internal nodes partition an unfixed $\delta_{p,l}\in\{0,1\}$ into $0$ and $1$, whose feasible leaves $\mathcal{L}_{\text{feas}}(\mathcal{T})$ carry verified duals $\underline{z}(y^\nu)$, and whose infeasible leaves carry explicit verified Farkas rays ($\underline{z}_0(y^\nu)>0$): if $\mathcal{L}_{\text{feas}}(\mathcal{T}) \neq \emptyset$, then $\min_{\nu\in\mathcal{L}_{\text{feas}}(\mathcal{T})}\underline{z}(y^\nu)$ is a mathematically exact finite rational lower bound on the global binary-$\delta$ (and integer-$x$) optimum in original 28-type space; if $\mathcal{L}_{\text{feas}}(\mathcal{T}) = \emptyset$, the problem is globally infeasible.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+For any feasible $v$ ($\ell \le Av \le u$, $L \le v \le U$), $y^\top(Av) \ge \sum_{y_i>0} y_i\ell_i + \sum_{y_i<0} y_i u_i$ and $r^\top v \ge \sum_{r_j>0} r_j L_j + \sum_{r_j<0} r_j U_j$ hold term-by-term in exact $\mathbb{Q}$. Summing yields $c^\top v = y^\top(Av) + r^\top v \ge \underline{z}(y)$, proving (1). Setting $c=0$ yields $0 \ge \underline{z}_0(y) > 0$, proving (2). Since each internal node partitions $\delta_{p,l}\in\{0,1\}$ completely with no repeated branching along any root-to-leaf path, structural induction yields (3).
+\end{proof}
+
+\paragraph{Exact Rational Projection and Hardened Standalone Verifier.}
+After quantizing IPM duals to denominator $10^9$, our extractor zeroes sign-violating one-sided duals, proportionally scales \texttt{mk} duals per port if $-\sum y_{\text{mk}} > C^T$ and \texttt{rob\_ov}/\texttt{mc\_ov} duals per $(p,l)$ if $-(y_{\text{rob\_ov}}+y_{\text{mc\_ov}}) > C^O$, and sets $y_{\text{A\_def},p,b} \coloneqq -\sum_{(b_1,b_2)\ni b} y_{\text{mk},p,b_1,b_2}$ so unbounded $A_{p,b}$ has $r_{A_{p,b}}\equiv 0$ (while preserving the IPM dual on finitely bounded $W_{p,l}$ to keep Neumaier--Shcherbina loss minimal: median \MedNsLoss, maximum \MaxNsLoss\ across all 162 instances).
+
+Our standalone verifier \texttt{verify\_certificate.py} uses strictly Python standard-library modules (\texttt{fractions}, \texttt{json}, \texttt{gzip}, \texttt{hashlib}, \texttt{types}), zero third-party imports, and explicit \texttt{if ... raise} guards (never \texttt{assert}, safe under \texttt{python3 -O}). To prevent provenance and configuration spoofing, it: (i) embeds the read-only 162-file SHA-256 manifest \texttt{OFFICIAL\_DTU\_SHA256} (\texttt{MappingProxyType}) and hashes and parses each raw DTU instance from a single byte buffer, rejecting unlisted filenames, path traversal, or tampered disk files; (ii) enforces CLI-pinned \texttt{--cT}, \texttt{--cO}, \texttt{--rob-convention}, and strict integer-$x$ checking by default; (iii) requires explicit \texttt{claimed\_lb} on every root and leaf dual and explicit Farkas rays on every infeasible leaf (zero shortcuts); and (iv) rejects duplicate instance names in both CLI batches and summary JSONs, enforces \texttt{--require-distinct-count}, and cross-checks every certified exact rational bound (root duals, tree bounds plus leaf and Farkas counts, and integer primal objective, makespan, overstowage, dual bound, and gap) plus derived gain/gap arithmetic consistency against the published summary JSONs via \texttt{--check-summary-json}.
+
+\section{Computational Results on All 162 Real DTU Instances}
+\label{sec:results}
+
+Experiments were executed on a 16-core Apple Silicon workstation running Python~3.13 with open-source HiGHS~1.16.1 (\texttt{highspy}) and independently verified under \texttt{python3 -O}. All 162/162 instances of \texttt{10.11583/DTU.22293412} are reported with zero exclusions, and all archived experiments were generated with the exact final unfloored-bound production formulation \eqref{eq:unfloored_ub}. Throughout Tables~\ref{tab:full162} and \ref{tab:bb22}, dual lower bounds (\texttt{NS LB}) are \emph{exact rational certificates}, whereas \texttt{UB} values are floating-point IPM incumbents (tolerance $10^{-7}$); consequently, continuous-$x$ gaps are reported strictly as \emph{relative gaps to a floating-point incumbent}. True two-sided \emph{certified integer gaps} (both primal and dual verified in exact \texttt{Fraction}) are reported in Experiment~4.
+
+\subsection{Experiment 1: Complete 162/162 Dual-Convention Benchmark and Certification}
+Table~\ref{tab:full162} compares both ROB conventions across all 162 instances at $(C^T, C^O)=(1,100)$, while Figure~\ref{fig:tight}(b) plots the empirical gap quantiles under physical port-1 ROB ($o=0$):
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item \textbf{Literal ROB Overstowage Convention ($o=1$):} Because port-1 ROB overstowage is omitted, standard LP bounds are already close to optimal on almost all instances: Theorems~\ref{thm:roblift}--\ref{thm:multiact} add a modest mean ROB LP gain of \textbf{+\LitMeanGainRob} (max +\LitMaxGainRob), with mean gap to floating-point incumbent \textbf{\LitMeanGapAll} (\LitNUnderOne/162 under 1\%, and two 10-port threshold-rounding outliers: \texttt{M\_10\_0\_80\_2} at \MaxGapRobZero\ and \texttt{M\_10\_15\_80\_1} at \LitMaxGapRob). As detailed in Section~\ref{sec:intro}, neither ROB convention numerically reproduces Table~9's (preprint Table~8's) undisclosed objective/overstowage means (Small--5 literal mean \LitSmallFiveMeanNS\ vs.\ Table~9's $3,497.69$). Here our primary contribution is delivering complete \textbf{162/162} solver-free exact rational dual certification (maximum rounding loss \LitMaxNsLoss, 0 errors under \texttt{python3 -O}).
+  \item \textbf{Physically Faithful Port-1 ROB ($o=0$):} Once port-1 ROB hatch overstowage is enforced, the standard big-$M$ LP collapses (\MeanStdGapRob\ mean gap across the 108 ROB instances). Our reformulation lifts the certified root lower bound by a mean of \textbf{+\MeanGainRob} (range +\MinGainRob\ to +\MaxGainRob; +\MeanGainRobFifteen\ at 15\% ROB and +\MeanGainRobThirty\ at 30\% ROB), reducing the mean gap to a floating-point incumbent from \MeanStdGapRob\ to \textbf{\MeanTightGapRob} (maximum ROB gap \MaxTightGapRob\ on \texttt{M\_10\_30\_70\_1}) and to \textbf{\MeanTightGapAll} across all 162 instances (\NGapUnderFive/162 under 5\%, \NGapUnderOne/162 under 1\%). On zero-ROB instances, \NRobZeroTight/54 close to $\le 0.05\%$ (\NRobZeroExact/54 below $0.01\%$), while a single 10-port 80\%-utilization outlier (\texttt{M\_10\_0\_80\_2}) exhibits a \textbf{\MaxGapRobZero} threshold-rounding gap due to newly loaded overstowage. All \textbf{162/162} compressed certificates (median \MedCertKB\,KB, max \MaxCertKB\,KB; median certification time \MedTCert\,s; median NS loss \MedNsLoss, max \MaxNsLoss) passed \texttt{python3 -O} verification with 0 errors.
+\end{itemize}
+
+\begin{table}[t]
+  \centering
+  \caption{Complete 162/162 DTU benchmark (\texttt{10.11583/DTU.22293412}, $C^T=1, C^O=100$) under both physical port-1 ROB ($o=0$) and literal ROB overstowage ($o=1$). Within each vessel--port row ($n=18$), \texttt{Std LP}, \texttt{NS LB}, and \texttt{Gap} average all 18 instances whereas \texttt{ROB Gain} averages the 12 positive-ROB instances; summary rows average their listed $n$ ($n=54$, $108$, or $162$). All 324/324 root dual bounds (\texttt{NS LB}) are exact rational certificates verified under \texttt{python3 -O} with 0 errors; gaps are relative to floating-point IPM incumbents.}
+  \label{tab:full162}
+  \footnotesize
+  \setlength{\tabcolsep}{3.8pt}
+  \input{tables/tab_full162.tex}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig1_lp_tightening.pdf}
+  \caption{(a) Progressive 3-stage root LP tightening across vessel classes on the 18 stratified ROB instances ($o=0$, labels show mean per-instance relative gain). (b) Empirical quantile plot of relative gaps to floating-point incumbents across all 108 ROB instances ($o=0$).}
+  \label{fig:tight}
+\end{figure}
+
+\subsection{Experiment 2: Controlled Ablation, \texorpdfstring{$C^O$}{CO} Sensitivity, and Fair HiGHS MIP Baseline}
+Table~\ref{tab:ablation27} and Figure~\ref{fig:tight}(a) evaluate a stratified 27-instance slice (3 vessels $\times$ 3 port counts $\times$ 3 ROB levels at 70\% utilization, seed~1) under physical port-1 ROB ($o=0$):
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item \textbf{Progressive Polyhedral Ablation ($C^O=100$, 18 ROB):} Mean root LP increases from \AbStdMean\ (Std big-$M$) $\to$ \AbRobLiftMean\ (+\AbRobLiftGain\ from Theorem~\ref{thm:roblift} alone) $\to$ \AbFullMean\ (\textbf{+\AbFullGain} cumulative relative to Std, an incremental +\AbIncrGain\ from adding Theorem~\ref{thm:multiact} on top of Theorem~\ref{thm:roblift}).
+  \item \textbf{Objective-Weight Sensitivity ($C^O=20$, 18 ROB):} Under a $5\times$ weaker overstowage penalty on this 27-instance slice, mean ROB root LP still rises from \AbCtwentyStd\ to \AbCtwentyTight\ (\textbf{+\AbCtwentyGain}).
+  \item \textbf{Matched-Budget 120\,s HiGHS MIP Comparison (\texttt{Std+Def} vs.\ \texttt{Std+IPM} vs.\ \texttt{Tight+IPM}):} All three configurations share Theorems~\ref{thm:merge}--\ref{thm:sparse} and run HiGHS~1.16.1 with the same nominal 120\,s solver time limit (1~thread per solve, 8 concurrent worker processes, built-in root cuts and primal heuristics enabled, accepting an incumbent strictly when \texttt{primal\_solution\_status == kSolutionStatusFeasible}). Total recorded wall times (which include Python model construction plus HiGHS's post-limit termination check) reach up to 124.7\,s (\texttt{Std+Def}), 145.2\,s (\texttt{Std+IPM}), and 165.1\,s (\texttt{Tight+IPM}). On the baseline big-$M$ model, HiGHS's default LP solver (\texttt{Std+Def}) obtains \FairDefInc/27 incumbents (\FairDefOpt/27 optimal, \FairDefNdZero/27 ending at Node~0), whereas switching to \texttt{mip\_lp\_solver=ipm} (\texttt{Std+IPM}) yields \FairStdInc/27 incumbents (\FairStdOpt/27 optimal, \FairStdNdZero/27 at Node~0) and improves the ROB lower bound over \texttt{Std+Def} on \FairIpmVsDefLBWinsRob/18 instances. Adding Theorems~\ref{thm:roblift}--\ref{thm:multiact} (\texttt{Tight+IPM}) strictly outperforms \texttt{Std+IPM} in lower bound on \textbf{\FairTightLBWinsRob/18} ROB instances (and \texttt{Std+Def} on \textbf{\FairTightLBWinsDefRob/18}), finds \textbf{\FairTightInc/27} incumbents (\FairTightOpt/27 solved to 0\% optimality, \FairTightNdZero/27 at Node~0), and slashes the mean 120\,s MIP gap across the \FairBothCount\ ROB instances where both \texttt{Std+IPM} and \texttt{Tight+IPM} find incumbents from \textbf{\FairStdGapBoth} to \textbf{\FairTightGapBoth} (and across the \FairAllThreeCount\ ROB instances where all three find incumbents: \FairDefGapAllThree\ for \texttt{Std+Def} $\to$ \FairStdGapAllThree\ for \texttt{Std+IPM} $\to$ \textbf{\FairTightGapAllThree} for \texttt{Tight+IPM}). Because the sweep runs 8 concurrent workers under shared host load, time-limited MIP bounds and overruns vary with load across instance sizes (not only on 10-port vessels), and root presolve/IPM overhead on the largest tightened models illustrates a genuine size-versus-tightness tradeoff.
+\end{itemize}
+
+\begin{table}[t]
+  \centering
+  \caption{Stratified 27-instance controlled ablation ($o=0$, 18 ROB instances shown individually, 9 zero-ROB summarized), $C^O=20$ sensitivity, and matched-budget 120\,s HiGHS MIP comparison (\texttt{Std+Def}, \texttt{Std+IPM}, and \texttt{Tight+IPM}; 1~thread, built-in HiGHS cuts enabled, explicit feasible status).}
+  \label{tab:ablation27}
+  \scriptsize
+  \setlength{\tabcolsep}{3.0pt}
+  \input{tables/tab_ablation27.tex}
+\end{table}
+
+\subsection{Experiment 3: Exact IPM Branch-and-Bound Proof Trees Across 5-, 7-, and 10-Port ROB Instances}
+Table~\ref{tab:bb22} and Figure~\ref{fig:bb} evaluate exact IPM branch-and-bound on \textbf{\BBAllCount\ ROB instances} ($o=0$): all 12 five-port Small ROB instances, 4 five-port Medium ROB instances, and 2 heavy 80\%-util five-port Large ROB instances ($\le 25$ leaves), plus 4 multi-port 7- and 10-port ROB instances including the two largest 10-port ROB root gaps (\texttt{S\_7\_30\_80\_1}, \texttt{S\_10\_15\_80\_2}, \texttt{M\_10\_30\_70\_1}, \texttt{L\_7\_30\_80\_1}; $\le 15$ leaves). Because branch-and-bound rounds fractional $\delta^*$ at child nodes and finds stronger incumbents than root-only rounding, Table~\ref{tab:bb22} explicitly reports \emph{both} root gap definitions: \texttt{Exp.1 Gap} (root LB vs.\ Experiment~1 root incumbent, mean \textbf{\BBAllRootGapExpOne} across all 22) and \texttt{Root$_{\text{T}}$} (root LB vs.\ the improved tree incumbent, mean \textbf{\BBAllRootGap}), isolating dual-bound improvement from primal improvement. Notably, on the two worst 10-port ROB gaps (\texttt{M\_10\_30\_70\_1} at 32.67\% and \texttt{S\_10\_15\_80\_2} at 30.12\% in Experiment~1), tree-node rounding immediately sharpens the incumbent (bringing root gaps to 3.39\% and 3.82\%) and branching further reduces them to 2.06\% and 3.54\%, confirming that those two outliers were primarily weak root threshold-rounding upper bounds. Across all 18 five-port instances, the mean gap to the tree incumbent drops from \textbf{\BBFiveRootGap} to \textbf{\BBFiveTreeGap} (\BBFiveUnderOne/18 under $1.0\%$, \BBFiveUnderZeroOne/18 under $0.01\%$); across all \BBAllCount\ trees combined, it drops from \BBAllRootGapExpOne\ (\BBAllRootGap\ vs.\ tree incumbent) to \textbf{\BBAllTreeGap} with an additional +\BBLBLift\ rational LB lift. All \textbf{\BBAllCount/\BBAllCount} complete binary proof trees (\BBTotLeaves\ leaves, including \BBTotInfeas\ explicit Phase-I rational Farkas rays) verified with zero errors under \texttt{python3 -O}; because branching replaces the root node with child leaves in each tree certificate, the corresponding Experiment~1 root certificate provides the directly archived root dual witness.
+
+\begin{table}[t]
+  \centering
+  \caption{Exact IPM Branch-and-Bound proof-tree bounds ($o=0, C^O=100$) on 18 five-port ROB instances ($\le 25$ leaves) and 4 seven/ten-port ROB instances ($\le 15$ leaves). \texttt{Exp.1 Gap} uses Experiment~1 root incumbents; \texttt{Root$_{\text{T}}$} and \texttt{Tree Gap} use the tree's best floating-point incumbent ($^*<0.01\%$). All \BBAllCount/\BBAllCount\ trees verified under \texttt{python3 -O} with 0 errors; wall times reflect concurrent host load.}
+  \label{tab:bb22}
+  \footnotesize
+  \setlength{\tabcolsep}{3.4pt}
+  \input{tables/tab_bb22.tex}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/fig2_bb_closure.pdf}
+  \caption{Exact IPM Branch-and-Bound gap closure ($\le 25$ leaves, relative to tree floating-point incumbents) across all 18 five-port ROB instances.}
+  \label{fig:bb}
+\end{figure}
+
+\subsection{Experiment 4: Exact 28-Type \texorpdfstring{Integer-$x$}{Integer-x} Primal Showcase and Verifier Security}
+To demonstrate full two-sided rational certification directly in original 28-type integer-$x$ space ($x_{t,\tau,l}\in\mathbb{Z}_{\ge 0}$, the model class of Table~10 / preprint Table~9), we applied fixed-$\delta$ integer rounding with greedy hydrostatic/shear repair and exact integer disaggregation (Theorem~\ref{thm:merge}(2)) to four Small--5 ROB instances spanning 15\%--30\% ROB and 60\%--80\% utilization (\texttt{S\_5\_30\_80\_1}, \texttt{S\_5\_30\_80\_2}, \texttt{S\_5\_15\_80\_1}, and \texttt{S\_5\_30\_60\_1}; Table~\ref{tab:int28}). Every plan satisfies all constraints \eqref{eq:dem}--\eqref{eq:mk} with zero floating-point tolerance in exact \texttt{Fraction} arithmetic, achieving two-sided \emph{certified integer gaps} of \textbf{\IntMinGap--\IntMaxGap} against our certified dual bounds (versus \IntStdMinGap--\IntStdMaxGap\ against the standard big-$M$ LP).
+
+\begin{table}[t]
+  \centering
+  \caption{Two-sided exact rational verification of four Small--5 original 28-type integer-$x$ stowage plans (zero-tolerance \texttt{Fraction} verification under \texttt{python3 -O}).}
+  \label{tab:int28}
+  \footnotesize
+  \setlength{\tabcolsep}{4.2pt}
+  \input{tables/tab_int28.tex}
+\end{table}
+
+\paragraph{Adversarial Security Verification (50/50 Attacks + 32/32 Guard \& Summary Units Rejected).}
+We validated \texttt{verify\_certificate.py} under \texttt{python3 -O} (explicitly verifying \texttt{not \_\_debug\_\_}) against an expanded 50-attack tamper suite (\texttt{test\_verifier\_security.py}): 11 provenance/path-traversal/schema attacks (SHA-256 mismatch, unlisted filename, absolute and \texttt{../} instance paths, missing \texttt{claimed\_lb}/\texttt{rob\_convention}/\texttt{--instance-dir}), 7 CLI-pinning/disk-tamper/batch attacks (doubled weights, convention mismatch, JSON attempting to disable \texttt{require\_integer\_x}, empty dual, missing $C^O$, tampered disk file against the baked 162-file manifest, and duplicate instance in a CLI batch), 10 root-dual Neumaier--Shcherbina attacks (including $+1$-ULP inflation, sign/unbounded-column violations, zero denominator, boolean spoofing), 11 B\&B tree and Farkas attacks (including missing leaf \texttt{claimed\_lb}), and 11 integer primal attacks (negative/duplicate $x$, demand mismatch, hatch indicator, TEU/reefer/FEU overload, hydrostatic LCG shift), plus 1 manifest-immutability check (\texttt{MappingProxyType}), 6 direct physical constraint guard units (LCG, VCG, TCG, shear, block weight, and FEU), and 25 summary-verification and edge-case regression units (enforcing strict family-specific field allowlists across all three certificate families, direct API configuration binding on verified results, rejecting omitted integer dual proofs, tampered float primals, inconsistent or coordinated B\&B root-bound/incumbent/Farkas mutations, swapped-instance, wrong-type, or wrong-convention root witnesses, zero incumbents, mismatched ROB convention, weight, integrality, certificate-type, \texttt{sha256\_ok}, or row-count metadata, boolean leaf counts, zero-first duplicate cargo keys, tampered filename classifications, and missing gain fields). All \textbf{50/50} attacks and \textbf{32/32} guard and summary regression units were deterministically rejected.
+
+\section{Limitations, Reproducibility, and Conclusion}
+\label{sec:conclusion}
+
+Three concrete limitations frame future work. First, while all 324 root duals and \BBAllCount\ B\&B lower bounds are exact rational certificates, the continuous-$x$ upper bounds in Tables~\ref{tab:full162} and \ref{tab:bb22} remain floating-point IPM incumbents; extending exact rational primal polishing from four Small--5 instances to all 162 instances (especially 10-port Large vessels) requires dedicated integer network-flow repair. Second, comparing against commercial MIP solvers (e.g., Gurobi/CPLEX) under physical port-1 ROB ($o=0$) was outside our open-source hardware setup and remains valuable future work. Third, extending solver-free rational certification to slot-level stowage models with moment-based lashing-rod forces \citep{sivertsen2025rcspp} (e.g., on \texttt{RCSPPSuite}) is a natural next step beyond block-level master planning.
+
+\paragraph{Reproducibility.}
+All source code (including sparsity and flow-cover ablation scripts), exact dependency pins (\texttt{requirements.txt}), MIT/GPL license notices (\texttt{LICENSE}), separate per-experiment summary JSONs, all 350 compressed exact rational certificates, a SHA-256 manifest (\texttt{MANIFEST.sha256}), and a one-command offline replay script (\texttt{replay\_verify.sh}) are publicly archived at \url{https://github.com/joangorting/ainders-maersk-dtu-stowage-exact} (release \texttt{v1.0.0}) and permanently deposited on Zenodo at \href{https://doi.org/10.5281/zenodo.25576786}{\texttt{10.5281/zenodo.25576786}}. Specifically, \texttt{replay\_verify.sh} separates three distinct verification layers: (i) \emph{SHA-256 hash integrity} across all shipped code, tables, figures, manuscript PDF, summary JSONs, and all 350 compressed certificates via \texttt{MANIFEST.sha256}; (ii) \emph{exact mathematical verification and summary cross-checking} of all 324 root dual bounds, all \BBAllCount\ B\&B tree bounds (with leaf and Farkas ray counts), and all 4 integer plans (exact rational objective, makespan, overstowage, dual bound, and gap), together with arithmetic consistency checks on published gain/gap columns; and (iii) \emph{adversarial security validation} rejecting 50/50 certificate tamper attacks plus 32/32 physical-guard, manifest-immutability, and summary-verification regression units under \texttt{python3 -O}. Floating-point continuous-$x$ incumbents in Tables~\ref{tab:full162} and \ref{tab:bb22}, as well as the auxiliary ablation, MIP, flow-cover, and sparsity summary JSONs, are integrity-hashed by \texttt{MANIFEST.sha256} and reproducible from the bundled scripts rather than mathematically certified by the rational verifier.
+
+In summary, on the 162-instance DTU Maritime Lab Master Planning benchmark (DOI \texttt{10.11583/DTU.22293412}), this work delivers complete 162/162 solver-free exact rational dual certification under the literal ROB overstowage convention ($o=1$), exposes and largely eliminates the severe big-$M$ LP collapse under physically faithful port-1 ROB overstowage ($o=0$, +\MeanGainRob\ mean root LP gain, beating the big-$M$ HiGHS \texttt{Std+IPM} baseline on \FairTightLBWinsRob/18 ROB lower bounds at a matched 120\,s budget), and establishes a hardened, tamper-resistant rational verification standard for maritime stowage optimization.
+
+\begin{thebibliography}{9}
+
+\bibitem[Chao and Lin(2021)]{chao2021stowage}
+S.-L.\ Chao and P.-H.\ Lin.
+\newblock Minimizing overstowage in master bay plans of large container ships.
+\newblock \emph{Maritime Economics \& Logistics}, 23(1):71--93, 2021.
+
+\bibitem[Huang et~al.(2025)]{huang2025drl}
+Y.\ Huang, N.\ Chennakeshava, A.\ Carras, V.\ Neverov, W.\ Liu, A.\ Plaat, and Y.\ Fan.
+\newblock A benchmark study of deep reinforcement learning algorithms for the container stowage planning problem.
+\newblock \emph{arXiv preprint arXiv:2510.02589}, 2025.
+
+\bibitem[Neumaier and Shcherbina(2004)]{neumaier2004safe}
+A.\ Neumaier and O.\ Shcherbina.
+\newblock Safe bounds in linear and mixed-integer linear programming.
+\newblock \emph{Mathematical Programming}, 99(2):283--296, 2004.
+
+\bibitem[Pacino et~al.(2011)]{pacino2011fast}
+D.\ Pacino, A.\ Delgado, R.~M.\ Jensen, and T.\ Bebbington.
+\newblock Fast generation of near-optimal plans for eco-efficient stowage of large container vessels.
+\newblock In \emph{Computational Logistics (ICCL 2011)}, LNCS 6971, pages 286--301. Springer, 2011.
+
+\bibitem[Sivertsen et~al.(2025)]{sivertsen2025rcspp}
+A.\ Sivertsen, L.~B.\ Reinhardt, and R.~M.\ Jensen.
+\newblock A representative model and benchmark suite for the container stowage planning problem.
+\newblock \emph{Transportation Research Part E: Logistics and Transportation Review}, 201:104224, 2025.
+\newblock DOI: \texttt{10.1016/j.tre.2025.104224}.
+
+\bibitem[van Twiller et~al.(2024a)]{vantwiller2024literature}
+J.\ van Twiller, A.\ Sivertsen, D.\ Pacino, and R.~M.\ Jensen.
+\newblock Literature survey on the container stowage planning problem.
+\newblock \emph{European Journal of Operational Research}, 317(3):841--857, 2024.
+\newblock DOI: \texttt{10.1016/j.ejor.2023.12.018} (preprint: \texttt{arXiv:2307.07573}). Dataset: DTU Data \texttt{10.11583/DTU.22293412} (GPL-3.0+).
+
+\bibitem[van Twiller et~al.(2024b)]{vantwiller2024ip}
+J.\ van Twiller, A.\ Sivertsen, R.~M.\ Jensen, and K.~H.\ Andersen.
+\newblock An efficient integer programming model for solving the master planning problem of container vessel stowage.
+\newblock \emph{arXiv preprint arXiv:2408.08224}, 2024.
+
+\bibitem[van Twiller et~al.(2026)]{vantwiller2026ai2stow}
+J.\ van Twiller, Y.\ Adulyasak, E.\ Delage, D.\ Grbic, and R.~M.\ Jensen.
+\newblock \textsc{AI2STOW}: End-to-end deep reinforcement learning for master stowage planning with revenue management under demand uncertainty.
+\newblock \emph{arXiv preprint arXiv:2504.04469v2}, 2026 (v1 appeared April 2025).
+
+\end{thebibliography}
+
+\end{document}

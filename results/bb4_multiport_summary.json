@@ -1,0 +1,63 @@
+{
+  "n_instances": 4,
+  "max_leaves": 15,
+  "total_wall_s": 1064.61,
+  "results": [
+    {
+      "instance": "S_7_30_80_1.txt",
+      "root_ns_lb": 14153.211357002012,
+      "tree_ns_lb": 14251.795762431982,
+      "tree_exact_frac": "4899054808033158621586987103822647/343750001031250000687500000000",
+      "best_ub": 14437.429757369486,
+      "root_gap_pct": 1.9686218748347262,
+      "tree_gap_pct": 1.2857828440186712,
+      "gap_under_001pct": false,
+      "n_leaves": 15,
+      "n_infeas_leaves": 0,
+      "time_s": 337.14,
+      "tree_file": "S_7_30_80_1_bb_tree.json.gz"
+    },
+    {
+      "instance": "S_10_15_80_2.txt",
+      "root_ns_lb": 8362.36333607733,
+      "tree_ns_lb": 8386.4142251868,
+      "tree_exact_frac": "345939587134895045123190811/41250000041250000000000",
+      "best_ub": 8694.628952810424,
+      "root_gap_pct": 3.8215042704691227,
+      "tree_gap_pct": 3.5448864959786266,
+      "gap_under_001pct": false,
+      "n_leaves": 15,
+      "n_infeas_leaves": 0,
+      "time_s": 1064.42,
+      "tree_file": "S_10_15_80_2_bb_tree.json.gz"
+    },
+    {
+      "instance": "M_10_30_70_1.txt",
+      "root_ns_lb": 8435.783702688574,
+      "tree_ns_lb": 8551.180991416175,
+      "tree_exact_frac": "54321377247971254879/6352500000000000",
+      "best_ub": 8731.423316272161,
+      "root_gap_pct": 3.385926931667877,
+      "tree_gap_pct": 2.0642948844328832,
+      "gap_under_001pct": false,
+      "n_leaves": 15,
+      "n_infeas_leaves": 0,
+      "time_s": 1024.01,
+      "tree_file": "M_10_30_70_1_bb_tree.json.gz"
+    },
+    {
+      "instance": "L_7_30_80_1.txt",
+      "root_ns_lb": 23978.359441355835,
+      "tree_ns_lb": 24097.47816682926,
+      "tree_exact_frac": "994020977363769930590275587940028077/41250000123750000082500000000000",
+      "best_ub": 24439.73427011347,
+      "root_gap_pct": 1.8878062406833707,
+      "tree_gap_pct": 1.4004084475776934,
+      "gap_under_001pct": false,
+      "n_leaves": 15,
+      "n_infeas_leaves": 5,
+      "time_s": 439.26,
+      "tree_file": "L_7_30_80_1_bb_tree.json.gz"
+    }
+  ]
+}

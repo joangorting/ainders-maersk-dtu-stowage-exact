@@ -1,0 +1,8 @@
+# Standalone exact rational verifier (`src/verify_certificate.py`) and adversarial
+# security suite (`src/test_verifier_security.py`) require ZERO third-party packages
+# (Python 3.13.18 standard library only).
+#
+# Exact pinned benchmark solver & figure generation environment:
+highspy==1.16.1
+numpy==2.5.5
+matplotlib==3.11.2

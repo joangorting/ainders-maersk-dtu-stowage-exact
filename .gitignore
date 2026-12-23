@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+.venv/
+venv/
+data/
+paper/*.log
+paper/*.aux
+paper/*.out
+paper/*.fls
+paper/*.fdb_latexmk

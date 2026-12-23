@@ -1,0 +1,26 @@
+# Prior Art & Public Data Audit — Track DK12 (DTU Maritime Lab Container Stowage Master Planning)
+
+**Date:** December 2026  
+**Benchmark Audited:** DTU Data DOI `10.11583/DTU.22293412` (`StowagePlanning_MasterPlanning_Benchmark.zip`, GPL-3.0+, 162 instances)
+
+## 1. Authentic Public Benchmark Provenance (Zero Local Fabrication)
+- **Primary Benchmark (`10.11583/DTU.22293412.v1`, GPL-3.0+):** 162 unmodified public container-vessel Master Planning benchmark instances curated by Dario Pacino, Jaike van Twiller, Agnieszka Sivertsen, and Rune Møller Jensen (DTU Management & IT University of Copenhagen; simulated voyage cargo lists on realistic vessel geometries as described in van Twiller et al., *EJOR* 2024, Section 4.2.1), downloadable directly from DTU Data / Figshare (`https://ndownloader.figshare.com/files/39644188`, 1.08 MB) and mirrored at `github.com/maritimelab/StowagePlanning_MasterPlanning_Benchmark`.
+  - **Vessel classes (derived from Larsen & Pacino 2020/2021):** Small (`7,476` TEU, 21 bays, 108 blocks), Medium (`11,394` TEU, 24 bays, 126 blocks), Large (`17,385` TEU, 24 bays, 172 blocks).
+  - **Factorial design:** $3\text{ vessels} \times 3\text{ port counts } \{5, 7, 10\} \times 3\text{ ROB levels } \{0\%, 15\%, 30\%\} \times 3\text{ utilizations } \{60\%, 70\%, 80\%\} \times 2\text{ seeds} = 162$ instances.
+  - **Physical constraints in raw data:** 28 container types (20'/40', DC/HC/RC/HR, weight classes 3–33 t), block TEU/FEU/reefer/weight capacities, longitudinal/vertical/transversal centers of gravity (LCG/VCG/TCG) with port-wise displacement, bay-wise lightship and buoyancy distributions, longitudinal shear-force bounds, hatch-overstowage over/under block topology, and adjacent-bay crane makespan bins.
+- **Scope Note on `RCSPP` Slot-Level Lashing (Sivertsen, Reinhardt, Jensen 2025, *Transp. Res. Part E* 201, `10.1016/j.tre.2025.104224`):** Sivertsen et al. (2025) study a distinct slot-level representative container stowage problem with lashing forces and host a companion `RCSPPSuite` archive via ITU's SPARC group. In contrast, the multi-port block-level Master Planning benchmark (`10.11583/DTU.22293412`) specifies hydrostatics, longitudinal shear, block capacities, crane makespan, and hatch overstowage without lashing-rod parameters. Per strict zero-fabrication rules, Track DK12 targets **exclusively** the real public 162-instance DTU Master Planning benchmark (`10.11583/DTU.22293412`) under both remaining-on-board (ROB) conventions (`port1_ov` and `literal_c3`), without fabricating synthetic lashing parameters.
+
+## 2. 2021–2026 State-of-the-Art Literature Audit (OpenAlex, arXiv, aiXiv)
+- **van Twiller, Sivertsen, Pacino, Jensen (*EJOR* 317(3):841–857, 2024; `arXiv:2307.07573`, `10.1016/j.ejor.2023.12.018`):** Introduces the 162-instance `10.11583/DTU.22293412` Master Planning benchmark and evaluates Pacino et al. (2011) (*EJOR* Section 4.2.1, Eqs. 6–21; preprint Appendix C.1, Eqs. C.1–C.16) vs Chao & Lin (2021, *Maritime Economics & Logistics* 23(1):71–93). *EJOR* Table 9 (preprint Table 8) solves all 162/162 relaxed continuous-$x$ instances (mean 12.04–1,301.05 s); *EJOR* Table 10 (preprint Table 9) enforces integer $x$ and closes only 40/162 within 3,600 s (84/162 no feasible solution).
+- **van Twiller, Sivertsen, Jensen, Andersen (`arXiv:2408.08224`, 2024):** Integer programming model refinements for the master planning problem of container vessel stowage.
+- **van Twiller, Adulyasak, Delage, Grbic, Jensen (`arXiv:2504.04469v2`, 2026, *AI2STOW*):** End-to-end DRL for master stowage planning with revenue management under demand uncertainty (5-author v2 revision; v1 appeared April 2025).
+- **Sivertsen, Reinhardt, Jensen (*Transp. Res. Part E* 201:104224, 2025, `10.1016/j.tre.2025.104224`):** *"A representative model and benchmark suite for the container stowage planning problem"* (`STOW` / `RCSPPSuite` with lashing forces).
+- **Huang et al. (`arXiv:2510.02589`, 2025; *LNCS* 2026):** DRL benchmark study (DQN/PPO/A2C/TRPO) on synthetic 3D slot grids (`SPGE`); no exact dual bounds or real DTU instances.
+- **Wang et al. (*Transp. Res. Part E*, 2026, `10.1016/j.tre.2026.104722`); Zhao et al. (*Algorithms*, 2026); Li et al. (*AIT*, 2026):** Hybrid/ALNS/LLM heuristics for terminal-oriented stowage; zero exact dual bounds or solver-free certificates.
+- **aiXiv (`aixiv.online`):** Zero indexed papers on container stowage, lashing, or DTU Master Planning.
+
+## 3. Novelty Gap Confirmed
+No prior work provides:
+1. A polyhedral tightening of the Pacino et al. (2011) / van Twiller et al. (2024) Master Planning MIP on all 162 instances of `10.11583/DTU.22293412` combining lossless container-type merging, sparse hydrostatic/shear recurrences, exact ROB-lifted overstowage convex-hull cuts, and split-direction multi-resource capacity activation cuts;
+2. An IPM-driven exact Branch-and-Bound solver overcoming the default simplex root-LP stall of HiGHS MIP on large container vessels (with fair same-hardware comparison against HiGHS `mip_lp_solver=ipm` + built-in root cuts);
+3. **Solver-free exact rational dual & B&B proof-tree certificates** (Neumaier–Shcherbina + Phase-I Farkas rays verified in pure stdlib `fractions.Fraction` directly in the original 28-type space against raw SHA-256-checked DTU files).
